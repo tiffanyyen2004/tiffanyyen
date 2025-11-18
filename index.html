@@ -1,0 +1,428 @@
+# Writing the single-file HTML content to /mnt/data and showing a download link.
+html = r"""<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TOEIC 550 — 行銷英語句型與文法（練習與批改）</title>
+  <style>
+    :root{--accent:#0ea5e9;--bg:#f8fafc;--card:#ffffff;--muted:#6b7280}
+    body{font-family:Inter, 'Noto Sans TC', 'Segoe UI', Arial; margin:0;background:var(--bg);color:#0f172a}
+    header{background:linear-gradient(90deg,#0ea5e9,#7c3aed);color:white;padding:20px}
+    .container{max-width:1000px;margin:20px auto;padding:16px}
+    h1{margin:0;font-size:1.4rem}
+    .grid{display:grid;grid-template-columns:1fr 320px;gap:18px}
+    @media (max-width:880px){.grid{grid-template-columns:1fr}}
+    .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 8px 24px rgba(2,6,23,.06)}
+    .section-title{display:flex;justify-content:space-between;align-items:center}
+    .btn{background:var(--accent);color:white;padding:8px 12px;border-radius:8px;border:0;cursor:pointer}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(14,165,233,.12)}
+    .muted{color:var(--muted)}
+    .choices button{display:block;width:100%;text-align:left;padding:10px;margin:8px 0;border-radius:8px;border:1px solid #e6eef9;background:#fbfdff}
+    .choices button.correct{border-color:#16a34a;background:#ecfdf5}
+    .choices button.wrong{border-color:#ef4444;background:#fff1f2}
+    .flashcard{min-height:110px;display:flex;align-items:center;justify-content:center;font-size:1.05rem;cursor:pointer}
+    .progress-bar{height:12px;background:#e6eef9;border-radius:8px;overflow:hidden}
+    .progress{height:100%;background:linear-gradient(90deg,#0ea5e9,#7c3aed);width:0%}
+    .small{font-size:0.9rem}
+    .answer-row{display:flex;gap:8px;align-items:center;margin-top:10px}
+    .badge{display:inline-block;padding:6px 8px;border-radius:8px;background:#f1f5f9;color:#0f172a;font-weight:600}
+    footer{color:var(--muted);font-size:0.85rem;text-align:center;margin:20px 0}
+    textarea{width:100%;min-height:120px;padding:8px;border-radius:8px;border:1px solid #e6eef9}
+    .summary{padding:12px;border-radius:8px;background:#ffffff;margin-top:10px;border:1px solid #eef2ff}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>TOEIC 550 — 行銷英語句型與文法（練習與批改）</h1>
+      <div class="muted">主題：多益550 行銷英語 | 內容：英語句型文法選擇題 | 功能：練習、即時批改、解析、進度儲存</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <div>
+        <section class="card">
+          <div class="section-title">
+            <strong>教材說明</strong>
+            <small class="muted">練習題並進行批改 — 單檔 HTML</small>
+          </div>
+          <p class="small muted">此練習聚焦行銷領域常見句型與基礎文法（時態、被動語態、比較級、介系詞、動名詞/不定詞）。按下開始後可逐題練習並獲得即時批改與解析，最後顯示總成績與題目回顧。</p>
+
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn" id="start-quiz">開始 練習（8 題）</button>
+            <button class="btn ghost" id="open-flashcards">單字/句型閃卡</button>
+            <button class="btn ghost" id="print-worksheet">列印練習紙</button>
+          </div>
+        </section>
+
+        <section class="card" id="quiz-area" style="margin-top:16px;display:none">
+          <div class="section-title">
+            <strong>練習題</strong>
+            <div class="small muted">題數：<span id="q-count">8</span></div>
+          </div>
+
+          <div style="margin-top:8px">倒數計時：<span id="timer" class="small">05:00</span></div>
+
+          <div style="margin-top:12px">
+            <div id="question-text" style="font-weight:600;margin-bottom:8px">問題文字</div>
+            <div class="choices" id="choices"></div>
+
+            <div class="answer-row">
+              <button class="btn" id="submit-btn" disabled>提交本題</button>
+              <button class="btn ghost" id="skip-btn">略過</button>
+              <div style="margin-left:auto" class="muted">已答：<span id="answered-count">0</span>/<span id="total-count">0</span></div>
+            </div>
+
+            <div style="margin-top:12px">
+              <div class="progress-bar"><div class="progress" id="progress" style="width:0%"></div></div>
+            </div>
+
+            <div id="explain-area" class="small muted" style="margin-top:10px"></div>
+          </div>
+
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button class="btn ghost" id="end-quiz">結束並批改全部</button>
+            <div style="margin-left:auto">
+              <button class="btn ghost" id="save-progress">儲存進度</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="result-area" style="margin-top:16px;display:none">
+          <div class="section-title"><strong>批改結果</strong><small class="muted">總結與錯題回顧</small></div>
+          <div id="result-summary" class="summary"></div>
+          <div id="review-list" style="margin-top:12px"></div>
+          <div style="margin-top:12px"><button class="btn" id="retry-btn">重做錯題</button> <button class="btn ghost" id="export-answers">匯出題目與答案</button></div>
+        </section>
+
+        <section class="card" id="flashcard-area" style="margin-top:16px;display:none">
+          <div class="section-title"><strong>單字 / 句型 閃卡</strong><small class="muted">點擊卡片翻轉查看例句與解析</small></div>
+          <div id="flashcard" class="flashcard">Loading...</div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn" id="prev-card">上一張</button>
+            <button class="btn" id="next-card">下一張</button>
+            <div style="margin-left:auto" class="muted">已學：<span id="learned-count">0</span>/20</div>
+          </div>
+        </section>
+
+      </div>
+
+      <aside>
+        <div class="card">
+          <div class="section-title"><strong>設定與進度</strong></div>
+          <div style="margin-top:8px">
+            <label class="small">使用者名稱</label>
+            <input id="user-name" placeholder="輸入你的名字" style="width:100%;padding:8px;border-radius:8px;border:1px solid #e6eef9;margin-top:6px">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn" id="load-progress">讀取進度</button>
+            <button class="btn ghost" id="clear-progress">清除</button>
+          </div>
+
+          <hr style="margin:12px 0">
+          <div class="section-title"><strong>即時成績</strong></div>
+          <div style="text-align:center;margin-top:8px">
+            <div>正確：<span id="score-correct">0</span> / <span id="score-total">0</span></div>
+            <div class="small muted">通過目標：至少 70%</div>
+            <div style="margin-top:8px"><button class="btn" id="reset-score">重置成績</button></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      本教材為範本，題庫與閃卡可直接在 `config` 變數修改或擴充。如需加入音檔或更多自動化功能可再告訴我。
+    </footer>
+  </main>
+
+<script>
+// ===== 題庫與閃卡（可編輯） =====
+const config = {
+  title: 'TOEIC 550 — 行銷英語句型練習',
+  quizTimeSec: 300, // 5 分鐘
+  quizQuestions: [
+    {id:1, q:'Which sentence is CORRECT for promoting a new product?', choices:['Our product is designed to meets your needs.','Our product is designed to meet your needs.','Our product are designed to meet your needs.','Our product design to meet your needs.'], answer:1, explain:'主詞與動詞配合，動詞後接 to + 原形動詞。'},
+    {id:2, q:'Choose the best option: “The campaign ______ next Monday.”', choices:['launches','was launch','will be launched','launching'], answer:2, explain:'被動語態，用未來被動式：will be launched。'},
+    {id:3, q:'Which is the correct comparative sentence?', choices:['This ad is more effective than that one.','This ad is effectiveer than that one.','This ad is most effective than that one.','This ad is so effective than that one.'], answer:0, explain:'比較級：more + 形容詞。'},
+    {id:4, q:'Fill: “They recommended _____ the new pricing model.”', choices:['adopt','to adopt','adopting','be adopting'], answer:2, explain:'recommend 後接動名詞或 that 子句，此處用動名詞。'},
+    {id:5, q:'Which preposition fits: “We focused _____ customer retention.”', choices:['on','in','at','for'], answer:0, explain:'focus on + 名詞。'},
+    {id:6, q:'Choose correct passive: “The brochure _____ by the design team last week.”', choices:['was created','created','was creating','is create'], answer:0, explain:'過去式被動：was created。'},
+    {id:7, q:'Select the sentence with correct verb form for a scheduled event:', choices:['The webinar is starting at 3 pm tomorrow.','The webinar starts at 3 pm tomorrow.','The webinar start at 3 pm tomorrow.','The webinar has started at 3 pm tomorrow.'], answer:1, explain:'表行程通常用 simple present。'},
+    {id:8, q:'Choose the most natural marketing sentence:', choices:['Limited time offer — save up to 30%!','Limited time offer — saving up to 30%!','Limited time offer — saved up to 30%!','Limited time offer — to save up to 30%!'], answer:0, explain:'命令句或短語常省略主詞，save up to 30% 為正確用法。'}
+  ],
+  flashcards: [
+    {front:'launch', back:'發行/推出。例：We will launch the campaign next week.'},
+    {front:'campaign', back:'（行銷）活動。例：The campaign increased sales.'},
+    {front:'target audience', back:'目標受眾。例：Identify the target audience.'},
+    {front:'brand awareness', back:'品牌知名度。例：Improve brand awareness through ads.'},
+    {front:'conversion rate', back:'轉換率。例：Increase the conversion rate by optimizing the site.'},
+    {front:'promote', back:'促銷/推廣。例：Promote the new features.'},
+    {front:'sponsored', back:'贊助的。例：Sponsored content often appears native.'},
+    {front:'endorsement', back:'代言/背書。例：Celebrity endorsement boosts credibility.'},
+    {front:'audience engagement', back:'觀眾互動。例：Measure audience engagement via comments.'},
+    {front:'call to action (CTA)', back:'行動呼籲。例：Add a clear CTA button.'},
+    {front:'A/B testing', back:'A/B 測試。例：Use A/B testing to compare designs.'},
+    {front:'lead generation', back:'引導潛在客戶。例：Campaigns aim for lead generation.'},
+    {front:'ROI', back:'投資報酬率（Return on Investment）。例：Calculate the ROI.'},
+    {front:'remarketing', back:'再行銷。例：Set up remarketing campaigns.'},
+    {front:'impression', back:'曝光次數。例：The ad received many impressions.'},
+    {front:'engagement', back:'互動率。例：Track engagement metrics.'},
+    {front:'subscriber', back:'訂閱者。例：Encourage visitors to become subscribers.'},
+    {front:'viral', back:'快速擴散的。例：A viral video reached millions.'},
+    {front:'sponsor', back:'贊助者。例：Find a sponsor for the event.'},
+    {front:'press release', back:'新聞稿。例：Issue a press release for the launch.'}
+  ]
+}
+
+// ===== 互動程式碼 =====
+const startBtn = document.getElementById('start-quiz')
+const quizArea = document.getElementById('quiz-area')
+const qCountEl = document.getElementById('q-count')
+const questionText = document.getElementById('question-text')
+const choicesEl = document.getElementById('choices')
+const submitBtn = document.getElementById('submit-btn')
+const skipBtn = document.getElementById('skip-btn')
+const endBtn = document.getElementById('end-quiz')
+const timerEl = document.getElementById('timer')
+const progressEl = document.getElementById('progress')
+const scoreCorrectEl = document.getElementById('score-correct')
+const scoreTotalEl = document.getElementById('score-total')
+const explainArea = document.getElementById('explain-area')
+const resultArea = document.getElementById('result-area')
+const resultSummary = document.getElementById('result-summary')
+const reviewList = document.getElementById('review-list')
+const retryBtn = document.getElementById('retry-btn')
+const exportBtn = document.getElementById('export-answers')
+const answeredCountEl = document.getElementById('answered-count')
+const totalCountEl = document.getElementById('total-count')
+
+const openFlashBtn = document.getElementById('open-flashcards')
+const flashArea = document.getElementById('flashcard-area')
+const flashEl = document.getElementById('flashcard')
+const prevCard = document.getElementById('prev-card')
+const nextCard = document.getElementById('next-card')
+const learnedCount = document.getElementById('learned-count')
+
+const saveBtn = document.getElementById('save-progress')
+const loadBtn = document.getElementById('load-progress')
+const clearBtn = document.getElementById('clear-progress')
+const printBtn = document.getElementById('print-worksheet')
+const resetScore = document.getElementById('reset-score')
+
+let currentIdx = 0, score = 0, answered = false, timerInterval = null, timeLeft = config.quizTimeSec
+let userAnswers = {}, skipped = [], totalAnswered = 0
+
+// init
+qCountEl.textContent = config.quizQuestions.length
+totalCountEl.textContent = config.quizQuestions.length
+scoreTotalEl.textContent = config.quizQuestions.length
+
+function startTimer(){ clearInterval(timerInterval); timeLeft=config.quizTimeSec; updateTimer(); timerInterval=setInterval(()=>{ timeLeft--; if(timeLeft<=0){ finishAndGrade() } updateTimer() },1000) }
+function updateTimer(){ const m=String(Math.floor(timeLeft/60)).padStart(2,'0'); const s=String(timeLeft%60).padStart(2,'0'); timerEl.textContent = `${m}:${s}` }
+
+function renderQuestion(i){
+  const q = config.quizQuestions[i]
+  questionText.textContent = `${i+1}. ${q.q}`
+  choicesEl.innerHTML = ''
+  q.choices.forEach((c,idx)=>{
+    const b = document.createElement('button')
+    b.textContent = `${String.fromCharCode(65+idx)}. ${c}`
+    b.type='button'
+    b.addEventListener('click', ()=> selectChoice(idx, b))
+    choicesEl.appendChild(b)
+  })
+  submitBtn.disabled = true
+  explainArea.textContent = ''
+  answered = false
+  updateProgress()
+}
+
+function selectChoice(idx, btn){
+  // highlight selection
+  const btns = choicesEl.querySelectorAll('button')
+  btns.forEach(b=> b.style.outline='none')
+  btn.style.outline='3px solid rgba(14,165,233,0.15)'
+  userAnswers[currentIdx] = idx
+  submitBtn.disabled = false
+}
+
+submitBtn.addEventListener('click', ()=>{
+  if(userAnswers[currentIdx] === undefined) return
+  const q = config.quizQuestions[currentIdx]
+  const chosen = userAnswers[currentIdx]
+  const btns = choicesEl.querySelectorAll('button')
+  btns.forEach((b,i)=>{
+    b.disabled = true
+    if(i === q.answer) b.classList.add('correct')
+    if(i === chosen && i !== q.answer) b.classList.add('wrong')
+  })
+  // show explanation
+  explainArea.textContent = q.explain || ''
+  if(chosen === q.answer) score++
+  scoreCorrectEl.textContent = score
+  totalAnswered++
+  answeredCountEl.textContent = totalAnswered
+  // automatically move to next after delay
+  setTimeout(()=>{
+    currentIdx++
+    if(currentIdx < config.quizQuestions.length){
+      renderQuestion(currentIdx)
+    } else {
+      finishAndGrade()
+    }
+  }, 800)
+})
+
+skipBtn.addEventListener('click', ()=>{
+  skipped.push(currentIdx)
+  totalAnswered++
+  answeredCountEl.textContent = totalAnswered
+  currentIdx++
+  if(currentIdx < config.quizQuestions.length) renderQuestion(currentIdx)
+  else finishAndGrade()
+})
+
+function updateProgress(){
+  progressEl.style.width = `${(currentIdx/config.quizQuestions.length)*100}%`
+}
+
+startBtn.addEventListener('click', ()=>{
+  quizArea.style.display = 'block'
+  resultArea.style.display = 'none'
+  currentIdx = 0; score = 0; totalAnswered = 0; userAnswers = {}; skipped = []
+  scoreCorrectEl.textContent = '0'; scoreTotalEl.textContent = config.quizQuestions.length; answeredCountEl.textContent='0'
+  renderQuestion(0); startTimer()
+})
+
+function finishAndGrade(){
+  clearInterval(timerInterval)
+  // grade skipped as wrong (unless answered)
+  const total = config.quizQuestions.length
+  const wrongs = []
+  const review = []
+  config.quizQuestions.forEach((q,i)=>{
+    const user = userAnswers[i]
+    const correct = q.answer
+    const ok = (user !== undefined && user === correct)
+    if(!ok) wrongs.push(i)
+    review.push({index:i, question:q.q, choices:q.choices, correct:correct, user:user, explain:q.explain})
+  })
+  // show result
+  quizArea.style.display = 'none'
+  resultArea.style.display = 'block'
+  const percent = Math.round((score/total)*100)
+  resultSummary.innerHTML = `<strong>${userNameDisplay()}</strong> 得分：${score} / ${total}（${percent}%）<br>通過目標：70%（${percent>=70 ? '<span style="color:green">達成 ✅</span>' : '<span style="color:red">未達成 ❌</span>'}）`
+
+  // review list
+  reviewList.innerHTML = ''
+  review.forEach(r=>{
+    const div = document.createElement('div')
+    div.style.borderTop='1px solid #eef2ff'
+    div.style.padding='10px 0'
+    const userTxt = r.user === undefined ? '未作答' : String.fromCharCode(65+r.user)
+    const correctTxt = String.fromCharCode(65+r.correct)
+    div.innerHTML = `<div style="font-weight:600">${r.index+1}. ${r.question}</div>
+      <div style="margin-top:6px">你：${userTxt} &nbsp; 正確：${correctTxt}</div>
+      <div style="margin-top:6px;color:#111">${r.explain || ''}</div>`
+    reviewList.appendChild(div)
+  })
+}
+
+function userNameDisplay(){
+  const name = document.getElementById('user-name').value || '匿名學習者'
+  return name
+}
+
+retryBtn.addEventListener('click', ()=>{
+  // focus on wrong questions only
+  const wrongIdxs = []
+  config.quizQuestions.forEach((q,i)=>{
+    const user = userAnswers[i]
+    if(user === undefined || user !== q.answer) wrongIdxs.push(i)
+  })
+  if(wrongIdxs.length === 0){ alert('沒有錯題要重做！') ; return }
+  // create a reduced quiz
+  const newQ = wrongIdxs.map(i => JSON.parse(JSON.stringify(config.quizQuestions[i])))
+  config.quizQuestions = newQ
+  // reset and start
+  startBtn.click()
+})
+
+exportBtn.addEventListener('click', ()=>{
+  const data = {quiz: config.quizQuestions, answers: userAnswers}
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'})
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = 'toeic_marketing_answers.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+})
+
+openFlashBtn.addEventListener('click', ()=>{
+  flashArea.style.display = flashArea.style.display === 'none' ? 'block' : 'none'
+  renderCard()
+})
+
+let cardIdx = 0, flipped = false, learnedSet = new Set()
+function renderCard(){ const c = config.flashcards[cardIdx]; flashEl.textContent = flipped ? c.back : c.front }
+flashEl.addEventListener('click', ()=>{ flipped = !flipped; renderCard(); if(flipped){ learnedSet.add(cardIdx); learnedCount.textContent = learnedSet.size } })
+prevCard.addEventListener('click', ()=>{ cardIdx = (cardIdx-1+config.flashcards.length)%config.flashcards.length; flipped=false; renderCard() })
+nextCard.addEventListener('click', ()=>{ cardIdx = (cardIdx+1)%config.flashcards.length; flipped=false; renderCard() })
+
+saveBtn.addEventListener('click', ()=>{
+  const data = {name: document.getElementById('user-name').value || '匿名', answers: userAnswers, score, currentIdx, learned: Array.from(learnedSet)}
+  localStorage.setItem('toeic_marketing_progress', JSON.stringify(data))
+  alert('已儲存進度至本機')
+})
+
+loadBtn.addEventListener('click', ()=>{
+  const raw = localStorage.getItem('toeic_marketing_progress'); if(!raw){ alert('找不到儲存的進度') ; return }
+  try{
+    const d = JSON.parse(raw)
+    document.getElementById('user-name').value = d.name || ''
+    userAnswers = d.answers || {}
+    score = d.score || 0
+    currentIdx = d.currentIdx || 0
+    learnedSet = new Set(d.learned || [])
+    learnedCount.textContent = learnedSet.size
+    scoreCorrectEl.textContent = score
+    alert('已讀取進度，建議重新按「開始」繼續練習')
+  } catch(e){ console.warn(e); alert('讀取進度錯誤') }
+})
+
+clearBtn.addEventListener('click', ()=>{ localStorage.removeItem('toeic_marketing_progress'); alert('已清除本機進度') })
+
+printBtn.addEventListener('click', ()=>{
+  const win = window.open('', '_blank')
+  let qhtml = ''
+  config.quizQuestions.forEach((q,i)=>{
+    qhtml += `<li style="margin-bottom:12px;"><strong>${i+1}.</strong> ${q.q}<br><ol type="A"><li>${q.choices[0]}</li><li>${q.choices[1]||''}</li><li>${q.choices[2]||''}</li><li>${q.choices[3]||''}</li></ol></li>`
+  })
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Worksheet</title><style>body{font-family:Arial;padding:20px}h1{font-size:18px}</style></head><body><h1>TOEIC 550 — 行銷英語練習紙</h1><ol>${qhtml}</ol></body></html>`
+  win.document.write(html); win.document.close()
+})
+
+resetScore.addEventListener('click', ()=>{ score = 0; scoreCorrectEl.textContent = '0'; alert('已重置成績') })
+
+// Keyboard shortcuts: 1-4 answer, Enter submit
+document.addEventListener('keydown', (e)=>{
+  if(quizArea.style.display === 'block'){
+    if(['1','2','3','4'].includes(e.key)){
+      const idx = parseInt(e.key) - 1
+      const btns = choicesEl.querySelectorAll('button')
+      if(btns[idx]) btns[idx].click()
+    }
+    if(e.key === 'Enter' && !submitBtn.disabled) submitBtn.click()
+  }
+})
+
+</script>
+</body>
+</html>
+"""
+
+path = "/mnt/data/toeic550_marketing.html"
+with open(path, "w", encoding="utf-8") as f:
+    f.write(html)
+
+print(f"已建立檔案：{path}\n\n[Download the HTML file]({path})")
